@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Agenda · {{ s.business_name }}{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+  <h1>Agenda</h1>
+  <span class="live" id="live">en vivo</span>
+</div>
+<div id="agenda">{% include "_agenda.html" %}</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const live = document.getElementById("live");
+  const agenda = document.getElementById("agenda");
+
+  async function refresh(slotId) {
+    const r = await fetch("/negocio/agenda");
+    if (!r.ok) return;
+    agenda.innerHTML = await r.text();
+    if (slotId) document.querySelector(`[data-slot="${slotId}"]`)?.classList.add("flash");
+  }
+
+  function connect() {
+    const es = new EventSource("/negocio/eventos");
+    es.onopen = () => live.classList.add("on");
+    es.onerror = () => live.classList.remove("on");
+    es.onmessage = (m) => { const ev = JSON.parse(m.data); refresh(ev.slot_id); };
+  }
+  connect();
+</script>
+{% endblock %}

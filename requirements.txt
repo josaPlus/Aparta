@@ -1,0 +1,10 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy[asyncio]>=2.0.30
+asyncpg>=0.29
+pydantic-settings>=2.3
+httpx>=0.27
+jinja2>=3.1
+python-multipart>=0.0.9
+standardwebhooks>=1.0.0
+tzdata

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{% if b.status == "confirmed" %}¡Cita confirmada!{% else %}Paga tu anticipo{% endif %}</h1>
+<div class="card">
+  <div class="summary"><span class="muted">Cliente</span><b>{{ b.customer_name }}</b></div>
+  <div class="summary"><span class="muted">Horario</span><b>{{ b.slot.starts_at|dia }}, {{ b.slot.starts_at|hora }}</b></div>
+  <div class="summary"><span class="muted">Anticipo</span><b>${{ "%.2f"|format(b.amount) }} MXN</b></div>
+  <div class="summary"><span class="muted">Referencia</span><b>{{ b.num_ref }}</b></div>
+
+  <div id="pay" {% if b.status != "pending" %}hidden{% endif %}>
+    {% if b.method == "qr" %}
+      {% if b.qr_image %}
+        <img class="qr" alt="Código QR CoDi" src="data:image/png;base64,{{ b.qr_image }}">
+      {% else %}
+        <p class="muted" style="text-align:center">QR: <code style="word-break:break-all">{{ b.qr_string }}</code></p>
+      {% endif %}
+      <p style="text-align:center">Abre la app de tu banco → <b>CoDi</b> → escanea el código.</p>
+    {% else %}
+      <p style="text-align:center;margin-top:18px">Te enviamos una solicitud de cobro CoDi al <b>{{ b.phone[:2] }}••••{{ b.phone[-4:] }}</b>.<br>
+      Ábrela en la app de tu banco y acéptala.</p>
+    {% endif %}
+  </div>
+
+  <div id="status" class="status {{ b.status }}">
+    {% if b.status == "pending" %}Esperando tu pago · <span class="countdown" id="cd">--:--</span>
+    {% elif b.status == "confirmed" %}✓ Pago recibido. Tu horario es tuyo.
+    {% elif b.status == "expired" %}El tiempo para pagar terminó y el horario se liberó.
+    {% else %}No se pudo generar el cobro.{% endif %}
+  </div>
+  {% if b.status in ("expired", "failed") %}<a class="btn" href="/">Elegir otro horario</a>{% endif %}
+
+  {% if s.pey_dry_run and b.status == "pending" %}
+    <button type="button" id="sim" style="background:#7a5cff">[DEV] Simular pago</button>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const token = "{{ b.token }}";
+  let status = "{{ b.status }}";
+  const expires = new Date("{{ b.expires_at.isoformat() }}");
+  const cd = document.getElementById("cd");
+
+  function tick() {
+    if (!cd) return;
+    const s = Math.max(0, Math.floor((expires - new Date()) / 1000));
+    cd.textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  }
+  async function poll() {
+    if (status !== "pending") return;
+    try {
+      const r = await fetch(`/api/citas/${token}`);
+      const j = await r.json();
+      if (j.status !== status) { location.reload(); return; }
+    } catch (e) {}
+    setTimeout(poll, 2000);
+  }
+  tick(); setInterval(tick, 1000); poll();
+
+  document.getElementById("sim")?.addEventListener("click", () =>
+    fetch(`/dev/simular-pago/${token}`, { method: "POST" }));
+</script>
+{% endblock %}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ s.business_name }} · Aparta{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="wrap {% block wrapclass %}{% endblock %}">
+    <header class="top">
+      <div class="brand">Apar<span>ta</span></div>
+      <div class="muted">{{ s.business_name }}</div>
+    </header>
+    {% block content %}{% endblock %}
+    <footer>Anticipos con CoDi® vía Pey · Hackatón México 2026</footer>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,40 @@
+<div class="kpis">
+  <div class="kpi"><span class="muted">Citas confirmadas</span><b>{{ confirmed_count }}</b></div>
+  <div class="kpi"><span class="muted">Anticipos cobrados</span><b>${{ "%.2f"|format(deposits) }}</b></div>
+  <div class="kpi"><span class="muted">Pagos por revisar</span><b>{{ incidents|length }}</b></div>
+</div>
+
+<div class="days">
+  {% for day, rows in days.items() %}
+  <div class="card">
+    <h2 style="margin-top:0">{{ day }}</h2>
+    {% for slot, b in rows %}
+      {% set st = b.status if b else "free" %}
+      <div class="row {{ st }}" data-slot="{{ slot.id }}">
+        <span class="t">{{ slot.starts_at|hora }}</span>
+        <span>{% if b %}{{ b.customer_name }}{% else %}Libre{% endif %}</span>
+        {% if st == "confirmed" %}<span class="pill">Pagado</span>
+        {% elif st == "pending" %}<span class="pill">Esperando pago</span>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if incidents %}
+<h2>Pagos por revisar</h2>
+<div class="card">
+  <table class="inc">
+    <tr><th>Recibido</th><th>Motivo</th><th>Monto</th><th>Transacción</th></tr>
+    {% for p in incidents %}
+    <tr>
+      <td>{{ p.received_at|dia }} {{ p.received_at|hora }}</td>
+      <td>{{ {"duplicate": "Pago doble · devolver", "late": "Llegó tarde, horario ocupado · devolver",
+              "underpaid": "Monto incompleto", "unmatched": "Sin cita asociada"}[p.outcome] }}</td>
+      <td>${{ "%.2f"|format(p.amount) }}</td>
+      <td><code>{{ p.transaction_id[-8:] }}</code></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}

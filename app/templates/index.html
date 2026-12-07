@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Aparta tu cita</h1>
+<p class="muted">{{ s.service_name }} · ${{ "%.2f"|format(s.service_price) }}. Asegura tu horario con un anticipo de
+  <b>${{ "%.2f"|format(s.deposit_amount) }}</b> por CoDi; se descuenta del total el día de tu cita.</p>
+
+{% if not days %}
+  <div class="card empty">No hay horarios disponibles en los próximos días.</div>
+{% else %}
+<form class="card" method="post" action="/reservar" id="f">
+  {% for day, slots in days.items() %}
+    <h2>{{ day }}</h2>
+    <div class="slots">
+      {% for sl in slots %}
+        <label class="slot"><input type="radio" name="slot_id" value="{{ sl.id }}" required><span>{{ sl.starts_at|hora }}</span></label>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <label class="field" for="name">Tu nombre</label>
+  <input type="text" id="name" name="name" maxlength="80" required autocomplete="name">
+
+  <label class="field" for="phone">Celular (10 dígitos)</label>
+  <input type="tel" id="phone" name="phone" pattern="[0-9]{10}" maxlength="10" inputmode="numeric" required autocomplete="tel">
+
+  <label class="field">¿Cómo quieres pagar el anticipo?</label>
+  <div class="methods">
+    <label><input type="radio" name="method" value="pn" checked> <b>Cobro a mi celular</b>
+      <small>Te llega la solicitud en la app de tu banco.</small></label>
+    <label><input type="radio" name="method" value="qr"> <b>Código QR</b>
+      <small>Escanéalo con la app de tu banco.</small></label>
+  </div>
+
+  <button type="submit">Apartar y pagar ${{ "%.2f"|format(s.deposit_amount) }}</button>
+  <p class="muted" style="font-size:.85rem;margin-bottom:0">El horario queda apartado {{ (s.hold_seconds // 60) }} minutos mientras pagas. Si no se paga, se libera solo.</p>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.getElementById("f")?.addEventListener("submit", e => {
+    const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Generando cobro CoDi…";
+  });
+</script>
+{% endblock %}
