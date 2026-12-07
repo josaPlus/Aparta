@@ -22,6 +22,7 @@ from .events import broadcaster
 from .models import Booking
 from .pey import PeyClient, PeyError
 
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("aparta")
 settings = get_settings()
 pey = PeyClient(settings)
@@ -87,7 +88,10 @@ def group_by_day(items, key):
 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request, session: AsyncSession = Depends(get_session)):
-    slots = await services.available_slots(session)
+    # Además del ciclo en segundo plano: si el servidor estuvo dormido (Render free),
+    # libera aquí los horarios vencidos antes de mostrarlos.
+    await services.expire_stale(session)
+    slots =await services.available_slots(session)
     return templates.TemplateResponse(
         request, "index.html", {"days": group_by_day(slots, lambda s: s.starts_at)}
     )
@@ -105,6 +109,7 @@ async def reservar(
     phone = re.sub(r"\D", "", phone)[-10:]
     if not PHONE_RE.match(phone) or method not in ("qr", "pn") or not name.strip():
         raise HTTPException(400, "Datos inválidos")
+    await services.expire_stale(session)
     try:
         booking = await services.create_booking(session, settings, slot_id, name, phone, method)
     except services.SlotUnavailable:
@@ -117,15 +122,22 @@ async def reservar(
     concept = f"Anticipo cita {booking.num_ref}"
     metadata = {"bookingId": booking.id, "slotId": booking.slot_id}
     try:
-        if method == "qr":
+        if method == "pn":
+            try:
+                pn = await pey.create_push(booking.amount, phone, concept, booking.num_ref, metadata)
+                booking.pey_transaction_id = pn.transaction_id
+            except PeyError as e:
+                # Lo más común: el celular no está dado de alta en CoDi en su banco.
+                # En vez de fallar, ofrecemos el mismo cobro como QR.
+                log.warning("Cobro push rechazado por Pey; se usa QR. %s", e)
+                booking.method = "qr"
+                booking.error = f"pn_fallback: {e}"[:1000]
+        if booking.method == "qr":
             qr = await pey.create_qr(booking.amount, concept, booking.num_ref, metadata)
             booking.codi_qr_id, booking.qr_string, booking.qr_image = qr.id, qr.qr_string, qr.qr_image
-        else:
-            pn = await pey.create_push(booking.amount, phone, concept, booking.num_ref, metadata)
-            booking.pey_transaction_id = pn.transaction_id
         await session.commit()
-    except (PeyError, Exception) as e:  # noqa: BLE001
-        log.exception("No se pudo crear el cobro CoDi")
+    except Exception as e:  # noqa: BLE001
+        log.exception("No se pudo crear el cobro CoDi: %s", e)
         await services.fail_booking(session, booking, str(e))
         return templates.TemplateResponse(
             request, "error.html",
@@ -165,6 +177,7 @@ def _check_admin(request: Request) -> None:
 @app.get("/negocio", response_class=HTMLResponse)
 async def negocio(request: Request, session: AsyncSession = Depends(get_session)):
     _check_admin(request)
+    await services.expire_stale(session)
     resp = templates.TemplateResponse(request, "negocio.html", await _agenda_ctx(session))
     resp.set_cookie("aparta_admin", settings.admin_key, httponly=True, samesite="lax")
     return resp

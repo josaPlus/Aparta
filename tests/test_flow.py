@@ -175,3 +175,19 @@ def test_pago_tardio_con_horario_ocupado(client):
 def test_agenda_requiere_clave(client):
     client.cookies.clear()
     assert client.get("/negocio").status_code == 401
+
+
+def test_push_rechazado_cae_a_qr(client, monkeypatch):
+    from app import main
+    from app.pey import PeyError
+
+    async def falla(*a, **k):
+        raise PeyError(400, '{"message":"phone not registered in CoDi"}')
+
+    monkeypatch.setattr(main.pey, "create_push", falla)
+    r = book(client, first_free_slot(client), method="pn")
+    assert r.status_code == 303
+    b = get_booking(client)
+    assert b.method == "qr" and b.codi_qr_id and b.status == "pending"
+    assert "No pudimos enviar el cobro a tu celular" in client.get(r.headers["location"]).text
+    assert send_webhook(client, b).json()["outcome"] == "applied"

@@ -9,6 +9,11 @@
 
   <div id="pay" {% if b.status != "pending" %}hidden{% endif %}>
     {% if b.method == "qr" %}
+      {% if b.error and b.error.startswith("pn_fallback") %}
+        <p class="status pending" style="font-size:.95rem;font-weight:600">
+          No pudimos enviar el cobro a tu celular (¿tu número está dado de alta en CoDi en tu banco?).
+          Paga escaneando este QR.</p>
+      {% endif %}
       {% if b.qr_image %}
         <img class="qr" alt="Código QR CoDi" src="data:image/png;base64,{{ b.qr_image }}">
       {% else %}
